@@ -108,7 +108,12 @@ function App() {
       const promises = nodeUrls.map(async (url, index) => {
         const startTime = performance.now();
         try {
-          await fetch(url, { method: 'HEAD', mode: 'cors', cache: 'no-cache' });
+          await fetch(url, {
+            method: 'HEAD',
+            mode: 'cors',
+            cache: 'no-cache',
+            headers: { 'ngrok-skip-browser-warning': 'true' }
+          });
           const latency = performance.now() - startTime;
           return { url, latency, index };
         } catch (e) {
@@ -151,24 +156,62 @@ function App() {
     }
   };
 
-  const loadImage = () => {
+  const loadImage = async () => {
     if (fastestNodeUrl) {
       const blobId = customBlobId.trim() || IMAGE_CID;
       setStatus(`Loading content from fastest node...`);
       setStatusType('info');
       const url = `${fastestNodeUrl}/${blobId}`;
-      setImageUrl(url);
-      setImageVisible(true);
+
+      try {
+        const response = await fetch(url, {
+          headers: { 'ngrok-skip-browser-warning': 'true' }
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        setImageUrl(objectUrl);
+        setImageVisible(true);
+        setStatus(`Content loaded successfully!`);
+        setStatusType('success');
+      } catch (error) {
+        console.error('Load error:', error);
+        setStatus(`Error loading content: ${error.message}`);
+        setStatusType('error');
+      }
     }
   };
 
-  const loadCustomBlobId = () => {
+  const loadCustomBlobId = async () => {
     if (customBlobId.trim() && fastestNodeUrl) {
       setStatus(`Loading blob ${customBlobId}...`);
       setStatusType('info');
       const url = `${fastestNodeUrl}/${customBlobId.trim()}`;
-      setImageUrl(url);
-      setImageVisible(true);
+
+      try {
+        const response = await fetch(url, {
+          headers: { 'ngrok-skip-browser-warning': 'true' }
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        setImageUrl(objectUrl);
+        setImageVisible(true);
+        setStatus(`Blob loaded successfully!`);
+        setStatusType('success');
+      } catch (error) {
+        console.error('Load error:', error);
+        setStatus(`Error loading blob: ${error.message}`);
+        setStatusType('error');
+      }
     } else if (!customBlobId.trim()) {
       alert('Please enter a Blob ID');
     }
@@ -210,7 +253,8 @@ function App() {
 
       const response = await fetch(uploadUrl, {
         method: 'POST',
-        body: formData
+        body: formData,
+        headers: { 'ngrok-skip-browser-warning': 'true' }
       });
 
       setUploadProgress(70);
@@ -251,13 +295,32 @@ function App() {
     setShowUploadResult(false);
   };
 
-  const loadUploadedImage = () => {
+  const loadUploadedImage = async () => {
     if (uploadedBlobId && fastestNodeUrl) {
       const url = `${fastestNodeUrl}/${uploadedBlobId}`;
-      setImageUrl(url);
-      setImageVisible(true);
-      setStatus("Uploaded content loaded from dCDN!");
-      setStatusType('success');
+      setStatus("Loading uploaded content...");
+      setStatusType('info');
+
+      try {
+        const response = await fetch(url, {
+          headers: { 'ngrok-skip-browser-warning': 'true' }
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        setImageUrl(objectUrl);
+        setImageVisible(true);
+        setStatus("Uploaded content loaded from dCDN!");
+        setStatusType('success');
+      } catch (error) {
+        console.error('Load error:', error);
+        setStatus(`Error loading uploaded content: ${error.message}`);
+        setStatusType('error');
+      }
     }
   };
 
@@ -310,7 +373,9 @@ function App() {
     const nodeUrl = `${fastestNodeUrl}/${blobId}`;
     const nodeStart = performance.now();
 
-    fetch(nodeUrl)
+    fetch(nodeUrl, {
+      headers: { 'ngrok-skip-browser-warning': 'true' }
+    })
       .then(response => response.blob())
       .then(blob => {
         const nodeEnd = performance.now();
