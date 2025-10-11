@@ -352,12 +352,22 @@ function App() {
     setWalrusImage(null);
     setNodeImage(null);
 
-    // Fetch from Walrus directly (via public aggregator)
-    const walrusUrl = `https://aggregator.walrus-testnet.walrus.space/v1/${blobId}`;
+    // Fetch from Walrus via proxy (backend fetches using Walrus CLI)
+    const DEFAULT_BACKEND = 'https://yttric-socorro-maniacally.ngrok-free.dev';
+    const walrusProxyUrl = fastestNodeUrl
+      ? `${fastestNodeUrl}/walrus-proxy/${blobId}`
+      : `${DEFAULT_BACKEND}/walrus-proxy/${blobId}`;
     const walrusStart = performance.now();
 
-    fetch(walrusUrl)
-      .then(response => response.blob())
+    fetch(walrusProxyUrl, {
+      headers: { 'ngrok-skip-browser-warning': 'true' }
+    })
+      .then(response => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.blob();
+      })
       .then(blob => {
         const walrusEnd = performance.now();
         const time = walrusEnd - walrusStart;
