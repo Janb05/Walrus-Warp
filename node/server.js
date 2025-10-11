@@ -1,33 +1,67 @@
-// Import necessary modules
 const express = require('express');
 const cors = require('cors');
-const fetch = require('node-fetch');
 const fs = require('fs');
 const path = require('path');
+const { exec } = require('child_process');
 
-// Initialize the Express app
-const app = express();
 const PORT = 3000;
+const CACHE_DIR = path.join(__dirname, 'cache');
+const WALRUS_CONTEXT = 'testnet';
 
-// Enable CORS for all routes - this is crucial for the frontend to work later
+const app = express();
 app.use(cors());
 
-// Define constants
-const WALRUS_GATEWAY = 'https://gateway.walrus.cool/ipfs/';
-const CACHE_DIR = path.join(__dirname, 'cache');
-
-// Create the cache directory if it doesn't exist
-if (!fs.existsSync(CACHE_DIR)){
+// Create cache directory if it doesn't exist
+if (!fs.existsSync(CACHE_DIR)) {
     fs.mkdirSync(CACHE_DIR);
     console.log(`Created cache directory at ${CACHE_DIR}`);
 }
 
-// A simple root endpoint to check if the server is running
+// Health check endpoint
 app.get('/', (req, res) => {
-  res.json({ status: "Walrus-Warp node is online!", timestamp: new Date().toISOString() });
+    res.json({
+        status: "Walrus-Warp node is online!",
+        timestamp: new Date().toISOString()
+    });
 });
 
-// Start the server
+// Serve blobs by CID
+app.get('/:cid', async (req, res) => {
+    const { cid } = req.params;
+
+    // Append .png extension for cache filename
+    const filePath = path.join(CACHE_DIR, `${cid}.png`);
+
+    // Serve from cache if available
+    if (fs.existsSync(filePath)) {
+        console.log(`[CACHE HIT] Serving ${cid} from local cache.`);
+        return res.sendFile(filePath);
+    }
+
+    console.log(`[CACHE MISS] Running Walrus CLI to fetch ${cid}...`);
+
+    // Full path to walrus CLI + automatic output filename
+    const cmd = `/home/rootp1/.local/bin/walrus read ${cid} --context ${WALRUS_CONTEXT} --out "${filePath}"`;
+
+    exec(cmd, (error, stdout, stderr) => {
+        if (stdout) console.log(`[WALRUS] ${stdout}`);
+        if (stderr) console.error(`[WALRUS ERROR] ${stderr}`);
+
+        if (error) {
+            console.error(`[CACHE FAILED] Could not retrieve ${cid}: ${error.message}`);
+            return res.status(500).json({ error: `Failed to retrieve CID: ${cid}` });
+        }
+
+        if (fs.existsSync(filePath)) {
+            console.log(`[CACHE STORED] Successfully fetched and cached ${cid}.`);
+            return res.sendFile(filePath);
+        } else {
+            console.error(`[CACHE FAILED] File not found after download: ${cid}`);
+            return res.status(500).json({ error: `Failed to retrieve CID: ${cid}` });
+        }
+    });
+});
+
 app.listen(PORT, () => {
-  console.log(`Walrus-Warp node listening on http://localhost:${PORT}`);
+    console.log(`Walrus-Warp node listening on http://localhost:${PORT}`);
 });
