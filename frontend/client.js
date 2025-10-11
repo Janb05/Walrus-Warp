@@ -314,7 +314,9 @@ async function uploadFile() {
 
     try {
         // Use the fastest node if available, otherwise use localhost
-        const uploadUrl = fastestNodeUrl ? `${fastestNodeUrl}/upload` : 'http://localhost:3000/upload';
+    // Default to the publicly accessible ngrok URL when no fastest node is known
+    const DEFAULT_BACKEND = 'https://yttric-socorro-maniacally.ngrok-free.dev';
+    const uploadUrl = fastestNodeUrl ? `${fastestNodeUrl}/upload` : `${DEFAULT_BACKEND}/upload`;
 
         const response = await fetch(uploadUrl, {
             method: 'POST',

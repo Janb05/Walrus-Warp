@@ -5,13 +5,23 @@ const path = require('path');
 const { exec } = require('child_process');
 const multer = require('multer');
 
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+// Base URL used in responses (cacheUrl, logs). Prefer setting BASE_URL in env when exposing via a tunnel.
+const BASE_URL = process.env.BASE_URL || 'https://yttric-socorro-maniacally.ngrok-free.dev';
 const CACHE_DIR = path.join(__dirname, 'cache');
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
 const WALRUS_CONTEXT = 'testnet';
 
 const app = express();
-app.use(cors());
+// Allow requests from any origin (suitable for public frontend on Vercel). If you ever
+// want to restrict to specific origins, set origin accordingly or use an environment
+// variable to provide allowed origins.
+const corsOptions = {
+    origin: '*',
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+};
+app.use(cors(corsOptions));
 app.use(express.json());
 
 // Configure multer for file uploads
@@ -73,11 +83,6 @@ app.post('/upload', upload.single('image'), (req, res) => {
     const cmd = `/home/rootp1/.local/bin/walrus store "${filePath}" --epochs 1 --deletable --context ${WALRUS_CONTEXT}`;
 
     exec(cmd, (error, stdout, stderr) => {
-        // Clean up uploaded file after processing
-        fs.unlink(filePath, (unlinkErr) => {
-            if (unlinkErr) console.error(`[CLEANUP] Failed to delete temp file: ${unlinkErr}`);
-        });
-
         if (stdout) console.log(`[WALRUS UPLOAD] ${stdout}`);
         if (stderr) console.error(`[WALRUS UPLOAD ERROR] ${stderr}`);
 
@@ -101,17 +106,26 @@ app.post('/upload', upload.single('image'), (req, res) => {
 
             // Automatically cache the file locally
             const cacheFilePath = path.join(CACHE_DIR, `${blobId}.png`);
-            fs.copyFile(req.file.path, cacheFilePath, (copyErr) => {
+
+            // Copy file into cache before removing the temp upload file to avoid races.
+            fs.copyFile(filePath, cacheFilePath, (copyErr) => {
                 if (copyErr) {
                     console.log(`[CACHE] Could not pre-cache uploaded file: ${copyErr.message}`);
+                } else {
+                    console.log(`[CACHE] Pre-cached uploaded file to ${cacheFilePath}`);
                 }
+
+                // Clean up uploaded temp file after attempting to cache
+                fs.unlink(filePath, (unlinkErr) => {
+                    if (unlinkErr) console.error(`[CLEANUP] Failed to delete temp file: ${unlinkErr}`);
+                });
             });
 
             return res.json({
                 success: true,
                 blobId: blobId,
                 message: 'File uploaded to Walrus successfully',
-                cacheUrl: `http://localhost:${PORT}/${blobId}`
+                cacheUrl: `${BASE_URL}/${blobId}`
             });
         } else {
             console.error(`[PARSE ERROR] Could not extract blob ID from output`);
@@ -171,4 +185,5 @@ app.get('/:cid', async (req, res) => {
 
 app.listen(PORT, () => {
     console.log(`Walrus-Warp node listening on http://localhost:${PORT}`);
+    console.log(`Responses will advertise cache URLs using: ${BASE_URL}`);
 });
