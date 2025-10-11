@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Walrus-Warp | Decentralized CDN</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="stars"></div>
+    <div class="stars2"></div>
+    <div class="stars3"></div>
+
+    <nav class="navbar">
+        <div class="container">
+            <div class="logo">
+                <svg class="logo-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M2 17L12 22L22 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M2 12L12 17L22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Walrus-Warp</span>
+            </div>
+            <div class="network-badge">
+                <span class="pulse-dot"></span>
+                Base Sepolia
+            </div>
+        </div>
+    </nav>
+
+    <main class="container">
+        <section class="hero">
+            <h1 class="hero-title">
+                <span class="gradient-text">Decentralized CDN</span>
+                <span class="subtitle">Powered by Walrus Storage + Base Network</span>
+            </h1>
+            <p class="hero-description">
+                Experience lightning-fast content delivery through our decentralized node network.
+                Our smart contract automatically finds the fastest node for optimal performance.
+            </p>
+        </section>
+
+        <section class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon">🌐</div>
+                <div class="stat-value" id="nodeCount">-</div>
+                <div class="stat-label">Active Nodes</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">⚡</div>
+                <div class="stat-value" id="bestLatency">-</div>
+                <div class="stat-label">Best Latency</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🔗</div>
+                <div class="stat-value" id="chainStatus">Connected</div>
+                <div class="stat-label">Blockchain</div>
+            </div>
+        </section>
+
+        <section class="upload-card">
+            <div class="card-header">
+                <h2>Upload to Walrus</h2>
+                <div class="upload-icon">📤</div>
+            </div>
+
+            <div class="upload-zone" id="uploadZone">
+                <div class="upload-content">
+                    <div class="upload-icon-large">🖼️</div>
+                    <h3>Drop your image here</h3>
+                    <p>or click to browse</p>
+                    <input type="file" id="fileInput" accept="image/*" hidden>
+                    <button class="secondary-button" id="browseButton">
+                        <span class="button-icon">📁</span>
+                        <span class="button-text">Browse Files</span>
+                    </button>
+                </div>
+                <div class="upload-preview" id="uploadPreview" style="display: none;">
+                    <img id="previewImage" alt="Preview">
+                    <div class="preview-info">
+                        <span id="fileName"></span>
+                        <span id="fileSize"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="upload-progress" id="uploadProgress" style="display: none;">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="uploadProgressFill"></div>
+                </div>
+                <p class="status-message" id="uploadStatus"></p>
+            </div>
+
+            <div class="upload-result" id="uploadResult" style="display: none;">
+                <div class="result-success">
+                    <div class="success-icon">✅</div>
+                    <h3>Upload Successful!</h3>
+                    <div class="blob-info">
+                        <label>Blob ID:</label>
+                        <div class="blob-id-container">
+                            <code class="blob-id" id="blobId"></code>
+                            <button class="copy-button" id="copyBlobId" title="Copy Blob ID">
+                                <span>📋</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="result-actions">
+                        <button class="primary-button" id="loadUploadedImage">
+                            <span class="button-icon">🔍</span>
+                            <span class="button-text">View in dCDN</span>
+                        </button>
+                        <button class="secondary-button" id="uploadAnother">
+                            <span class="button-icon">🔄</span>
+                            <span class="button-text">Upload Another</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="main-card">
+            <div class="card-header">
+                <h2>Node Discovery</h2>
+                <div class="status-indicator">
+                    <span class="status-dot" id="statusDot"></span>
+                    <span id="statusText">Initializing...</span>
+                </div>
+            </div>
+
+            <div class="node-race-container" id="nodeRaceContainer">
+                <!-- Nodes will be dynamically added here -->
+            </div>
+
+            <div class="progress-section">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <p class="status-message" id="status"></p>
+            </div>
+
+            <div class="action-section">
+                <button class="primary-button" id="loadButton" disabled>
+                    <span class="button-icon">📦</span>
+                    <span class="button-text">Load Content via Warp</span>
+                    <span class="button-shimmer"></span>
+                </button>
+            </div>
+
+            <div class="result-section" id="resultSection" style="display: none;">
+                <div class="image-container">
+                    <img id="warpImage" alt="Content loaded via Walrus-Warp">
+                    <div class="image-overlay">
+                        <div class="image-info">
+                            <span>Loaded via fastest node</span>
+                            <span id="nodeUrl" class="node-url"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="info-grid">
+            <div class="info-card">
+                <div class="info-icon">🐘</div>
+                <h3>Walrus Storage</h3>
+                <p>Decentralized storage protocol ensuring data availability and integrity</p>
+            </div>
+            <div class="info-card">
+                <div class="info-icon">🔵</div>
+                <h3>Base Network</h3>
+                <p>On-chain registry for dynamic node discovery and coordination</p>
+            </div>
+            <div class="info-card">
+                <div class="info-icon">🏁</div>
+                <h3>Smart Routing</h3>
+                <p>Automatic latency-based routing to ensure optimal performance</p>
+            </div>
+        </section>
+
+        <section class="tech-details">
+            <h3>Technical Architecture</h3>
+            <div class="architecture-flow">
+                <div class="flow-step">
+                    <div class="flow-number">1</div>
+                    <div class="flow-content">
+                        <strong>Query Registry</strong>
+                        <span>Fetch active nodes from smart contract</span>
+                    </div>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <div class="flow-number">2</div>
+                    <div class="flow-content">
+                        <strong>Race Nodes</strong>
+                        <span>Test latency to all nodes</span>
+                    </div>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <div class="flow-number">3</div>
+                    <div class="flow-content">
+                        <strong>Deliver Content</strong>
+                        <span>Serve from fastest node</span>
+                    </div>
+                </div>
+            </div>
+            <div class="contract-info">
+                <span class="contract-label">Smart Contract:</span>
+                <code class="contract-address" id="contractAddress"></code>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <p>Built with Walrus Protocol + Base Network</p>
+            <p class="footer-links">
+                <a href="https://walrus.site" target="_blank">Walrus Docs</a>
+                <span>•</span>
+                <a href="https://base.org" target="_blank">Base Network</a>
+                <span>•</span>
+                <a href="https://github.com" target="_blank">GitHub</a>
+            </p>
+        </div>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+    <script src="client.js"></script>
+</body>
+</html>
