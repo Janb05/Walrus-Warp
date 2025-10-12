@@ -5,7 +5,6 @@ import './App.css';
 // Configuration
 const REGISTRY_CONTRACT_ADDRESS = "0xAB9Ca29fAcb7BE8F1a6E043e9856083c9F3F6174";
 const BASE_SEPOLIA_RPC_URL = "https://base-sepolia.drpc.org";
-const IMAGE_CID = "A5DuP0aKnSpePJ-7jOzSeSfhgJIafNWpyy5t-wY7uac";
 const contractABI = [
   "function getActiveNodes() view returns (string[])",
   "function registerNode(string memory url) public"
@@ -26,10 +25,12 @@ function App() {
   const [imageVisible, setImageVisible] = useState(false);
   
   // Upload state
-  const [selectedFile, setSelectedFile] = useState(null);
+  // We only need the setter for the selected file (we do previews only), so omit the value to avoid unused-var warnings
+  const [, setSelectedFile] = useState(null);
   const [uploadedBlobId, setUploadedBlobId] = useState(null);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadStatus, setUploadStatus] = useState('');
+  // Progress/state displayed in the UI but we don't programmatically set them in this build
+  const [uploadProgress] = useState(0);
+  const [uploadStatus] = useState('');
   const [showUploadProgress, setShowUploadProgress] = useState(false);
   const [showUploadResult, setShowUploadResult] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -156,67 +157,54 @@ function App() {
     }
   };
 
-  const loadImage = async () => {
-    if (fastestNodeUrl) {
-      const blobId = customBlobId.trim() || IMAGE_CID;
-      setStatus(`Loading content from fastest node...`);
-      setStatusType('info');
-      const url = `${fastestNodeUrl}/${blobId}`;
 
-      try {
-        const response = await fetch(url, {
-          headers: { 'ngrok-skip-browser-warning': 'true' }
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const blob = await response.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        setImageUrl(objectUrl);
-        setImageVisible(true);
-        setStatus(`Content loaded successfully!`);
-        setStatusType('success');
-      } catch (error) {
-        console.error('Load error:', error);
-        setStatus(`Error loading content: ${error.message}`);
-        setStatusType('error');
-      }
-    }
-  };
 
   const loadCustomBlobId = async () => {
-    if (customBlobId.trim() && fastestNodeUrl) {
-      setStatus(`Loading blob ${customBlobId}...`);
-      setStatusType('info');
-      const url = `${fastestNodeUrl}/${customBlobId.trim()}`;
+    if (!customBlobId.trim()) {
+      setStatus('Please enter a blob ID');
+      setStatusType('error');
+      return;
+    }
 
-      try {
-        const response = await fetch(url, {
-          headers: { 'ngrok-skip-browser-warning': 'true' }
-        });
+    if (!fastestNodeUrl) {
+      setStatus('No node available. Please wait for node discovery to complete.');
+      setStatusType('error');
+      return;
+    }
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
+    setStatus('Fetching blob from Walrus...');
+    setStatusType('info');
+    setImageVisible(false);
 
-        const blob = await response.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        setImageUrl(objectUrl);
-        setImageVisible(true);
-        setStatus(`Blob loaded successfully!`);
-        setStatusType('success');
-      } catch (error) {
-        console.error('Load error:', error);
-        setStatus(`Error loading blob: ${error.message}`);
-        setStatusType('error');
+    try {
+      // Call the /view endpoint on the fastest node
+      const url = `${fastestNodeUrl}/view/${customBlobId.trim()}`;
+
+      const startTime = performance.now();
+      const response = await fetch(url, {
+        headers: { 'ngrok-skip-browser-warning': 'true' }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
-    } else if (!customBlobId.trim()) {
-      alert('Please enter a Blob ID');
+
+      const blob = await response.blob();
+      const loadTime = performance.now() - startTime;
+
+      const objectUrl = URL.createObjectURL(blob);
+      setImageUrl(objectUrl);
+      setImageVisible(true);
+      setStatus(`Custom blob loaded successfully in ${loadTime.toFixed(0)}ms!`);
+      setStatusType('success');
+    } catch (error) {
+      console.error('Load error:', error);
+      setStatus(`Error loading blob: ${error.message}`);
+      setStatusType('error');
     }
   };
 
+  // Basic local-only file select handler (creates preview but does not upload)
   const handleFileSelect = (file) => {
     if (!file || !file.type.startsWith('image/')) {
       alert('Please select an image file');
@@ -224,66 +212,12 @@ function App() {
     }
 
     setSelectedFile(file);
-
     const reader = new FileReader();
     reader.onload = (e) => {
       setPreviewUrl(e.target.result);
-      setFileInfo({
-        name: file.name,
-        size: formatFileSize(file.size)
-      });
+      setFileInfo({ name: file.name, size: formatFileSize(file.size) });
     };
     reader.readAsDataURL(file);
-
-    setTimeout(() => uploadFile(file), 500);
-  };
-
-  const uploadFile = async (file) => {
-    const formData = new FormData();
-    formData.append('image', file);
-
-    setShowUploadProgress(true);
-    setShowUploadResult(false);
-    setUploadStatus('Uploading to Walrus network...');
-    setUploadProgress(30);
-
-    try {
-  const DEFAULT_BACKEND = 'https://yttric-socorro-maniacally.ngrok-free.dev';
-  const uploadUrl = fastestNodeUrl ? `${fastestNodeUrl}/upload` : `${DEFAULT_BACKEND}/upload`;
-
-      const response = await fetch(uploadUrl, {
-        method: 'POST',
-        body: formData,
-        headers: { 'ngrok-skip-browser-warning': 'true' }
-      });
-
-      setUploadProgress(70);
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Upload failed');
-      }
-
-      setUploadProgress(100);
-      setUploadStatus('Upload complete!');
-
-      setTimeout(() => {
-        setShowUploadProgress(false);
-        setShowUploadResult(true);
-        setUploadedBlobId(data.blobId);
-      }, 500);
-
-    } catch (error) {
-      console.error('Upload error:', error);
-      setUploadStatus(`Error: ${error.message}`);
-      setUploadProgress(0);
-
-      setTimeout(() => {
-        setShowUploadProgress(false);
-        alert(`Upload failed: ${error.message}`);
-        resetUpload();
-      }, 2000);
-    }
   };
 
   const resetUpload = () => {
@@ -338,10 +272,12 @@ function App() {
 
   // Comparison feature - fetch from both sources and compare
   const runComparison = async () => {
-    const blobId = comparisonBlobId.trim() || uploadedBlobId || IMAGE_CID;
+    // Use the entered blob ID or a default one
+    const blobId = comparisonBlobId.trim() || uploadedBlobId || 'B2IZjiFQdhNqqo4RlBzdgHHCXZlVnAxkVAw8mvZdSBs';
 
     if (!fastestNodeUrl) {
-      alert('No node available. Wait for node discovery to complete.');
+      setStatus('No node available. Please wait for node discovery to complete.');
+      setStatusType('error');
       return;
     }
 
@@ -351,54 +287,77 @@ function App() {
     setNodeTime(null);
     setWalrusImage(null);
     setNodeImage(null);
+    setStatus('Running speed comparison...');
+    setStatusType('info');
 
-    // Fetch from Walrus via proxy (backend fetches using Walrus CLI)
-    const DEFAULT_BACKEND = 'https://yttric-socorro-maniacally.ngrok-free.dev';
-    const walrusProxyUrl = fastestNodeUrl
-      ? `${fastestNodeUrl}/walrus-proxy/${blobId}`
-      : `${DEFAULT_BACKEND}/walrus-proxy/${blobId}`;
-    const walrusStart = performance.now();
+    // Fetch from Walrus aggregator (via our proxy)
+    const fetchWalrus = async () => {
+      const startTime = performance.now();
+      try {
+        const response = await fetch(`${fastestNodeUrl}/walrus-direct/${blobId}`, {
+          headers: { 'ngrok-skip-browser-warning': 'true' }
+        });
 
-    fetch(walrusProxyUrl, {
-      headers: { 'ngrok-skip-browser-warning': 'true' }
-    })
-      .then(response => {
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
-        return response.blob();
-      })
-      .then(blob => {
-        const walrusEnd = performance.now();
-        const time = walrusEnd - walrusStart;
+
+        const blob = await response.blob();
+        const endTime = performance.now();
+        const time = endTime - startTime;
+
+        const objectUrl = URL.createObjectURL(blob);
+        setWalrusImage(objectUrl);
         setWalrusTime(time);
-        setWalrusImage(URL.createObjectURL(blob));
-      })
-      .catch(error => {
+
+        return time;
+      } catch (error) {
         console.error('Walrus fetch error:', error);
-        setWalrusTime(-1); // Error indicator
-      });
+        setWalrusTime(-1);
+        return -1;
+      }
+    };
 
-    // Fetch from node (cached)
-    const nodeUrl = `${fastestNodeUrl}/${blobId}`;
-    const nodeStart = performance.now();
+    // Fetch from cached node
+    const fetchNode = async () => {
+      const startTime = performance.now();
+      try {
+        const response = await fetch(`${fastestNodeUrl}/view/${blobId}`, {
+          headers: { 'ngrok-skip-browser-warning': 'true' }
+        });
 
-    fetch(nodeUrl, {
-      headers: { 'ngrok-skip-browser-warning': 'true' }
-    })
-      .then(response => response.blob())
-      .then(blob => {
-        const nodeEnd = performance.now();
-        const time = nodeEnd - nodeStart;
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        const endTime = performance.now();
+        const time = endTime - startTime;
+
+        const objectUrl = URL.createObjectURL(blob);
+        setNodeImage(objectUrl);
         setNodeTime(time);
-        setNodeImage(URL.createObjectURL(blob));
-        setComparisonLoading(false);
-      })
-      .catch(error => {
+
+        return time;
+      } catch (error) {
         console.error('Node fetch error:', error);
-        setNodeTime(-1); // Error indicator
-        setComparisonLoading(false);
-      });
+        setNodeTime(-1);
+        return -1;
+      }
+    };
+
+    // Run both fetches in parallel
+    try {
+      await Promise.all([fetchWalrus(), fetchNode()]);
+
+      setStatus('Comparison complete!');
+      setStatusType('success');
+    } catch (error) {
+      setStatus('Comparison failed');
+      setStatusType('error');
+    } finally {
+      setComparisonLoading(false);
+    }
   };
 
   // Node registration function
@@ -747,7 +706,7 @@ function App() {
             <p className="status-message">{status}</p>
           </div>
 
-          <div className="action-section">
+        <div className="action-section">
             <div className="blob-input-section">
               <div className="blob-input-container">
                 <input
@@ -768,15 +727,9 @@ function App() {
                   <span className="button-text">Load Custom Blob</span>
                 </button>
               </div>
-              <p style={{ textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: '0.5rem' }}>
-                or use default blob:
-              </p>
+
             </div>
-            <button className="primary-button" disabled={loadButtonDisabled} onClick={loadImage}>
-              <span className="button-icon">📦</span>
-              <span className="button-text">Load Default Content</span>
-              <span className="button-shimmer"></span>
-            </button>
+            {/* Load Default Content button removed per request */}
           </div>
 
           {imageVisible && (

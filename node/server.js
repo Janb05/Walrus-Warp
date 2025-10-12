@@ -70,6 +70,117 @@ app.get('/', (req, res) => {
     });
 });
 
+// Walrus direct endpoint - fetches from public aggregator for comparison
+app.get('/walrus-direct/:cid', async (req, res) => {
+    const cid = req.params.cid;
+
+    if (!cid) {
+        return res.status(400).json({ error: 'Blob ID (cid) is required' });
+    }
+
+    console.log(`[WALRUS-DIRECT] Fetching blob from public aggregator: ${cid}`);
+
+    const walrusAggregatorUrl = `https://aggregator.walrus-testnet.walrus.space/v1/${cid}`;
+
+    try {
+        const https = require('https');
+        const http = require('http');
+
+        const protocol = walrusAggregatorUrl.startsWith('https') ? https : http;
+
+        protocol.get(walrusAggregatorUrl, (walrusRes) => {
+            if (walrusRes.statusCode !== 200) {
+                console.error(`[WALRUS-DIRECT] Failed with status: ${walrusRes.statusCode}`);
+                return res.status(walrusRes.statusCode).json({
+                    error: `Walrus aggregator returned status ${walrusRes.statusCode}`
+                });
+            }
+
+            // Forward the content type
+            res.setHeader('Content-Type', walrusRes.headers['content-type'] || 'application/octet-stream');
+
+            // Pipe the response directly to the client
+            walrusRes.pipe(res);
+
+            console.log(`[WALRUS-DIRECT] Successfully proxied blob: ${cid}`);
+        }).on('error', (error) => {
+            console.error(`[WALRUS-DIRECT] Request failed: ${error.message}`);
+            if (!res.headersSent) {
+                res.status(500).json({
+                    error: 'Failed to fetch from Walrus aggregator',
+                    details: error.message
+                });
+            }
+        });
+    } catch (error) {
+        console.error(`[WALRUS-DIRECT] Error: ${error.message}`);
+        res.status(500).json({
+            error: 'Failed to fetch from Walrus aggregator',
+            details: error.message
+        });
+    }
+});
+
+// View endpoint - retrieves blob from Walrus by blob ID
+app.get('/view/:cid', (req, res) => {
+    const cid = req.params.cid;
+
+    if (!cid) {
+        return res.status(400).json({ error: 'Blob ID (cid) is required' });
+    }
+
+    console.log(`[VIEW] Fetching blob from Walrus: ${cid}`);
+
+    // Check if file already exists in cache
+    const cachedFilePath = path.join(CACHE_DIR, `${cid}.png`);
+    if (fs.existsSync(cachedFilePath)) {
+        console.log(`[VIEW] Serving from cache: ${cid}`);
+        return res.sendFile(cachedFilePath);
+    }
+
+    // File path where Walrus will save the downloaded blob
+    const filePath = path.join(CACHE_DIR, `${cid}.png`);
+
+    // Execute Walrus CLI to read the blob
+    const cmd = `/home/rootp1/.local/bin/walrus read ${cid} --context ${WALRUS_CONTEXT} --out "${filePath}"`;
+
+    console.log(`[VIEW] Executing: ${cmd}`);
+
+    exec(cmd, (error, stdout, stderr) => {
+        if (stdout) console.log(`[WALRUS READ] ${stdout}`);
+        if (stderr) console.error(`[WALRUS READ ERROR] ${stderr}`);
+
+        if (error) {
+            console.error(`[VIEW FAILED] ${error.message}`);
+            return res.status(500).json({
+                error: 'Failed to fetch blob from Walrus',
+                details: stderr || error.message
+            });
+        }
+
+        // Check if the file was created successfully
+        if (!fs.existsSync(filePath)) {
+            console.error(`[VIEW FAILED] File not created at ${filePath}`);
+            return res.status(500).json({
+                error: 'Blob fetched but file not found',
+                details: 'The Walrus read command completed but no file was created'
+            });
+        }
+
+        console.log(`[VIEW SUCCESS] Blob fetched and cached: ${cid}`);
+
+        // Send the file to the client
+        res.sendFile(filePath, (sendErr) => {
+            if (sendErr) {
+                console.error(`[VIEW] Error sending file: ${sendErr.message}`);
+                if (!res.headersSent) {
+                    res.status(500).json({ error: 'Failed to send file' });
+                }
+            }
+        });
+    });
+});
+
 // Upload endpoint - stores image to Walrus and returns blob ID
 app.post('/upload', upload.single('image'), (req, res) => {
     if (!req.file) {
@@ -137,51 +248,6 @@ app.post('/upload', upload.single('image'), (req, res) => {
     });
 });
 
-// Serve blobs by CID
-// Serve blobs by CID
-app.get('/:cid', async (req, res) => {
-    const { cid } = req.params;
-
-    // NOTE: We're ignoring the .png extension here as per your request
-    const filePath = path.join(CACHE_DIR, `${cid}.png`);
-
-    // Serve from cache if available
-    if (fs.existsSync(filePath)) {
-        console.log(`[CACHE HIT] Serving ${cid} from local cache.`);
-        return res.sendFile(filePath);
-    }
-
-    console.log(`[CACHE MISS] Running Walrus CLI to fetch ${cid}...`);
-
-    const cmd = `/home/rootp1/.local/bin/walrus read ${cid} --context ${WALRUS_CONTEXT} --out "${filePath}"`;
-
-    exec(cmd, (error, stdout, stderr) => {
-        if (stdout) console.log(`[WALRUS] ${stdout}`);
-        if (stderr) console.error(`[WALRUS ERROR] ${stderr}`);
-
-        // --- NEW, SMARTER ERROR HANDLING ---
-        if (error) {
-            // Check if the error is because the file doesn't exist on the network
-            if (stderr && stderr.toLowerCase().includes('not found')) {
-                console.error(`[404 NOT FOUND] CID ${cid} does not exist on the Walrus network.`);
-                return res.status(404).json({ error: `CID not found: ${cid}` });
-            }
-
-            // For all other errors, it's a server-side problem
-            console.error(`[CACHE FAILED] Could not retrieve ${cid}: ${error.message}`);
-            return res.status(500).json({ error: `Failed to retrieve CID: ${cid}` });
-        }
-        // --- END OF NEW LOGIC ---
-
-        if (fs.existsSync(filePath)) {
-            console.log(`[CACHE STORED] Successfully fetched and cached ${cid}.`);
-            return res.sendFile(filePath);
-        } else {
-            console.error(`[CACHE FAILED] File not found after CLI reported success: ${cid}`);
-            return res.status(500).json({ error: `Failed to retrieve CID after download: ${cid}` });
-        }
-    });
-});
 
 app.listen(PORT, () => {
     console.log(`Walrus-Warp node listening on http://localhost:${PORT}`);
